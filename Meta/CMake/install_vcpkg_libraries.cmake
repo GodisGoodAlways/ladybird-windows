@@ -1,18 +1,46 @@
 include_guard()
 
-# CMake collects runtime dependencies only on Windows, Linux and macOS.
-# Windows is left out too, as its vcpkg DLLs live in bin/ and install as RUNTIME artifacts.
+# CMake collects runtime dependencies only on Linux and macOS. Windows needs objdump or dumpbin to read the imports of
+# its binaries with, and it keeps the shared libraries of every vcpkg port in one directory, so the Windows install
+# copies that directory instead, below.
 set(LADYBIRD_INSTALLS_VCPKG_LIBRARIES OFF)
 if (CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$" AND NOT "${VCPKG_INSTALLED_DIR}" STREQUAL "")
     set(LADYBIRD_INSTALLS_VCPKG_LIBRARIES ON)
 endif()
 
+# Windows loads the DLLs of its executables from the directory they are in, which is where vcpkg builds them.
+set(LADYBIRD_INSTALLS_VCPKG_RUNTIME_LIBRARIES OFF)
+if (WIN32 AND NOT "${VCPKG_INSTALLED_DIR}" STREQUAL "")
+    set(LADYBIRD_INSTALLS_VCPKG_RUNTIME_LIBRARIES ON)
+endif()
+
 function(ladybird_vcpkg_library_directory output_variable)
+    if (WIN32)
+        set(vcpkg_library_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin")
+        if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+            set(vcpkg_library_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin")
+        endif()
+        set(${output_variable} "${vcpkg_library_dir}" PARENT_SCOPE)
+        return()
+    endif()
+
     set(vcpkg_library_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib")
     if (NOT CMAKE_BUILD_TYPE MATCHES "Release|RelWithDebInfo")
         set(vcpkg_library_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/lib")
     endif()
     set(${output_variable} "${vcpkg_library_dir}" PARENT_SCOPE)
+endfunction()
+
+# Installs the shared libraries from vcpkg into one directory, which is where Windows finds them from the binaries next
+# to them. There is no way to tell the runtime libraries from the rest there, since vcpkg puts the DLL of every port in
+# the same place.
+function(ladybird_install_vcpkg_runtime_libraries destination component)
+    ladybird_vcpkg_library_directory(vcpkg_library_dir)
+    file(GLOB vcpkg_shared_libraries LIST_DIRECTORIES false "${vcpkg_library_dir}/*.dll")
+    install(FILES ${vcpkg_shared_libraries}
+        DESTINATION ${destination}
+        COMPONENT ${component}
+    )
 endfunction()
 
 # Installs the shared libraries from vcpkg that the binaries in the runtime dependency set link. Call it after every

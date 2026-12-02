@@ -7,6 +7,10 @@ set(package Ladybird)
 if (APPLE)
     set(ladybird_executable_install_dir bundle/Ladybird.app/Contents/MacOS)
     set(ladybird_helper_install_dir ${ladybird_executable_install_dir})
+elseif (WIN32)
+    # The browser looks for the helper processes next to itself on Windows.
+    set(ladybird_executable_install_dir ${CMAKE_INSTALL_BINDIR})
+    set(ladybird_helper_install_dir ${ladybird_executable_install_dir})
 else()
     set(ladybird_executable_install_dir ${CMAKE_INSTALL_BINDIR})
     set(ladybird_helper_install_dir ${CMAKE_INSTALL_LIBEXECDIR})
@@ -118,7 +122,7 @@ install(TARGETS ${all_required_lagom_libraries}
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 
-if (vcpkg_runtime_dependencies)
+if (vcpkg_runtime_dependencies OR LADYBIRD_INSTALLS_VCPKG_RUNTIME_LIBRARIES)
     set(vcpkg_library_install_dir ${CMAKE_INSTALL_LIBDIR})
     set(qt_plugins "")
     if (APPLE)
@@ -137,6 +141,22 @@ if (vcpkg_runtime_dependencies)
                 styles/QMacStylePlugin
             )
         endif()
+    elseif (WIN32 AND LADYBIRD_INSTALLS_VCPKG_RUNTIME_LIBRARIES)
+        # The Windows libraries are installed next to the executables, and Qt looks for its plugins in a directory per
+        # plugin type there.
+        set(vcpkg_library_install_dir ${ladybird_executable_install_dir})
+        set(qt_plugins_dir ${ladybird_executable_install_dir})
+
+        set(qt_plugins
+            generic/QTuioTouchPlugin
+            imageformats/QGifPlugin
+            imageformats/QICOPlugin
+            imageformats/QJpegPlugin
+            platforms/QWindowsIntegrationPlugin
+            position/QGeoPositionInfoSourceFactoryPollPlugin
+            position/QGeoPositionInfoSourceFactoryWinRTPlugin
+            styles/QModernWindowsStylePlugin
+        )
     elseif (LINUX AND "qt" IN_LIST VCPKG_MANIFEST_FEATURES)
         # Keep the vcpkg plugin layout, whose relative runtime paths point to lib/.
         set(qt_plugins_dir Qt6/plugins)
@@ -182,11 +202,15 @@ if (vcpkg_runtime_dependencies)
             cmake_path(GET plugin PARENT_PATH plugin_type)
             cmake_path(GET plugin FILENAME plugin_target)
             if (NOT TARGET Qt6::${plugin_target})
+                # Finding Qt's modules does not import the targets of its plugins.
+                find_package(Qt6${plugin_target} QUIET)
+            endif()
+            if (NOT TARGET Qt6::${plugin_target})
                 message(FATAL_ERROR "Ladybird needs the Qt plugin ${plugin_target}, which Qt was built without.")
             endif()
             set(plugin_install_dir "${qt_plugins_dir}/${plugin_type}")
             install(IMPORTED_RUNTIME_ARTIFACTS Qt6::${plugin_target}
-                RUNTIME_DEPENDENCY_SET ladybird_vcpkg_libraries
+                ${vcpkg_runtime_dependencies}
                 LIBRARY DESTINATION ${plugin_install_dir} COMPONENT ladybird_Runtime
             )
             if (LINUX AND NOT vcpkg_library_install_dir STREQUAL "lib")
@@ -219,8 +243,12 @@ if (vcpkg_runtime_dependencies)
         )
     endif()
 
-    ladybird_install_vcpkg_libraries(ladybird_vcpkg_libraries
-        DESTINATION ${vcpkg_library_install_dir} COMPONENT ladybird_Runtime)
+    if (LADYBIRD_INSTALLS_VCPKG_LIBRARIES)
+        ladybird_install_vcpkg_libraries(ladybird_vcpkg_libraries
+            DESTINATION ${vcpkg_library_install_dir} COMPONENT ladybird_Runtime)
+    else()
+        ladybird_install_vcpkg_runtime_libraries(${vcpkg_library_install_dir} ladybird_Runtime)
+    endif()
 endif()
 
 if (LADYBIRD_GENERATE_SYMBOL_FILES)

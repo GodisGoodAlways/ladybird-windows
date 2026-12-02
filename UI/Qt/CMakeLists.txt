@@ -300,7 +300,9 @@ endif()
 create_ladybird_bundle(ladybird)
 
 if (WIN32)
-    ladybird_windows_bin(ladybird CONSOLE)
+    # The browser is a windowed application: a console of its own would open next to it, and its messages have nowhere to
+    # go. The helper processes are spawned without a console, so they stay windowed too.
+    ladybird_windows_bin(ladybird)
     qt_generate_deploy_script(
         TARGET ladybird
         OUTPUT_SCRIPT ladybird_deploy_script

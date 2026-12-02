@@ -60,3 +60,7 @@ Meta/CMake/vcpkg/user-variables.cmake
 .DS_Store
 
 __pycache__
+
+# The Windows install tree and its archive are published as release assets.
+/dist/
+/Ladybird-Windows-x64.zip
